@@ -57,6 +57,36 @@ JSON
 fi
 chmod 600 "$dir/server.config.yaml"
 
+# Own-CA certificate (only when install-dashboard-cert.sh set DASHBOARD_CERT + DASHBOARD_ROOT_CA).
+# Velociraptor only supports a custom cert in the Frontend section, and it then serves BOTH the
+# GUI (8889) and the client frontend (8000). So clients must trust your CA instead of expecting a
+# self-signed server cert: Client.use_self_signed_ssl=false + Client.Crypto.root_certs.
+# Frontend.certificate (internal CA) stays untouched, as the Velociraptor docs require.
+# Applied once; clients built from client.config.yaml afterwards trust your CA.
+if [ -n "${DASHBOARD_CERT:-}" ] && ! grep -q "^  tls_certificate_filename:" "$dir/server.config.yaml"; then
+  root_ca=${DASHBOARD_ROOT_CA:-./config/dashboard_tls/root-ca.crt}
+  [ -s "$root_ca" ] || die "DASHBOARD_ROOT_CA ($root_ca) not found: needed so Velociraptor clients trust the GUI/frontend cert"
+  openssl verify -CAfile "$root_ca" "$DASHBOARD_CERT" >/dev/null || die "$DASHBOARD_CERT is not signed by $root_ca"
+  log "Velociraptor GUI + frontend: using $DASHBOARD_CERT (clients trust $root_ca)"
+  tmp=$(umask 077; mktemp "$dir/server.config.yaml.XXXXXX")
+  awk -v ca="$root_ca" 'BEGIN { sec = ""; fdone = 0 }
+    /^[A-Za-z]/ { sec = $0 }
+    { print }
+    sec == "Client:" && $0 == "Client:" {
+      print "  use_self_signed_ssl: false"
+      print "  Crypto:"
+      print "    root_certs: |"
+      while ((getline l < ca) > 0) if (l != "") print "      " l
+      close(ca) }
+    sec == "Frontend:" && !fdone && /^  bind_port:/ {
+      print "  tls_certificate_filename: /tls/cert.pem"
+      print "  tls_private_key_filename: /tls/key.pem"
+      fdone = 1 }' "$dir/server.config.yaml" > "$tmp"
+  grep -q "^  tls_certificate_filename: /tls/cert.pem" "$tmp" && grep -q "^  use_self_signed_ssl: false" "$tmp" \
+    || { rm -f "$tmp"; die "could not add the certificate settings to server.config.yaml"; }
+  chmod 600 "$tmp"; mv "$tmp" "$dir/server.config.yaml"
+fi
+
 # --- 3. admin user (idempotent: re-sets the password) ----------------------------------
 log "Setting Velociraptor admin user"
 # Known limitation: Velociraptor's "user add" only takes the password as an argument (or from a

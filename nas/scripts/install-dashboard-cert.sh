@@ -25,11 +25,20 @@ if [ -n "$ca" ]; then openssl verify -CAfile "$ca" "$crt"; fi
 chmod 644 "$dir/dashboard.crt"
 openssl x509 -in "$dir/dashboard.crt" -noout -subject -enddate -ext subjectAltName
 
-for kv in "DASHBOARD_CERT=./$dir/dashboard.crt" "DASHBOARD_KEY=./$key"; do
+kvs=("DASHBOARD_CERT=./$dir/dashboard.crt" "DASHBOARD_KEY=./$key")
+if [ -n "$ca" ]; then   # keep the root CA: Velociraptor clients must trust it (velociraptor-setup.sh)
+  [ "$(realpath "$ca")" = "$(realpath "$dir/root-ca.crt" 2>/dev/null || true)" ] || cp "$ca" "$dir/root-ca.crt"
+  chmod 644 "$dir/root-ca.crt"
+  kvs+=("DASHBOARD_ROOT_CA=./$dir/root-ca.crt")
+fi
+for kv in "${kvs[@]}"; do
   name=${kv%%=*}
   if grep -q "^${name}=" .env; then sed -i "s|^${name}=.*|${kv}|" .env; else echo "$kv" >> .env; fi
 done
 
 if docker compose version >/dev/null 2>&1; then DC="docker compose"; else DC="docker-compose"; fi
-$DC up -d wazuh.dashboard grafana   # both serve this certificate
-echo "Wazuh dashboard and Grafana now use $dir/dashboard.crt"
+svcs="wazuh.dashboard grafana"                     # all serve this certificate
+case ",$(grep -E '^COMPOSE_PROFILES=' .env | cut -d= -f2-)," in *,velociraptor,*) svcs="$svcs velociraptor" ;; esac
+$DC up -d $svcs
+$DC restart $svcs   # also when only the file content changed (renewal): "up -d" would not notice
+echo "Now using $dir/dashboard.crt: $svcs"

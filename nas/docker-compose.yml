@@ -187,6 +187,10 @@ services:
     volumes:
       - ./config/velociraptor:/vr:ro          # binary + server config (scripts/velociraptor-setup.sh)
       - velociraptor-data:/data
+      # Same browser-facing cert as Wazuh/Grafana (your own CA). Velociraptor serves it on both the
+      # GUI (8889) and the client frontend (8000); velociraptor-setup.sh makes clients trust the CA.
+      - ${DASHBOARD_CERT:-./config/wazuh_indexer_ssl_certs/wazuh.dashboard.pem}:/tls/cert.pem:ro
+      - ${DASHBOARD_KEY:-./config/wazuh_indexer_ssl_certs/wazuh.dashboard-key.pem}:/tls/key.pem:ro
     depends_on:
       - wazuh.manager
 
