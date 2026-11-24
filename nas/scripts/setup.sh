@@ -28,20 +28,35 @@ if [ "$mmc" -lt 262144 ]; then
 fi
 
 # --- 2. Secrets (.env) -------------------------------------------------------
-genpw() { # 24 random alphanumerics + guaranteed upper/lower/digit/symbol (Wazuh API policy)
-  local r; r=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24)
-  printf '%sAa1.' "$r"
+# Secrets never go on a command line: argv is visible to every NAS user in `ps`
+# (and to `docker inspect`). They travel through environment variables or stdin.
+genpw() { # 24 random chars without look-alikes (0 O 1 l I) + guaranteed upper/lower/digit/symbol (Wazuh API policy)
+  local r; r=$(LC_ALL=C tr -dc 'A-HJ-NP-Za-km-z2-9' </dev/urandom | head -c 24)
+  printf '%sKx7.' "$r"
+}
+
+# set_secret KEY VALUE: write KEY=VALUE into .env; the value reaches awk via the environment.
+set_secret() {
+  local tmp; tmp=$(umask 077; mktemp ./.env.tmp.XXXXXX)
+  SECRET_VALUE="$2" awk -v k="$1" \
+    'index($0, k "=") == 1 { print k "=" ENVIRON["SECRET_VALUE"]; next } { print }' .env > "$tmp"
+  chmod 600 "$tmp"; mv "$tmp" .env
+}
+
+# render TEMPLATE OUTPUT NAME...: replace __NAME__ with the value of the exported variable NAME.
+# Plain string replacement (no regex), so characters like & / | \ in values are safe.
+render() {
+  local tpl=$1 out=$2; shift 2
+  awk -v names="$*" 'BEGIN { n = split(names, a, " ") }
+    { for (i = 1; i <= n; i++) { t = "__" a[i] "__"; v = ENVIRON[a[i]]; s = $0; o = ""
+        while ((p = index(s, t)) > 0) { o = o substr(s, 1, p - 1) v; s = substr(s, p + length(t)) }
+        $0 = o s }
+      print }' "$tpl" > "$out"
 }
 
 if [ ! -f .env ]; then
   log "Creating .env with freshly generated passwords"
-  umask 077
-  sed -e "s|^INDEXER_ADMIN_PASSWORD=.*|INDEXER_ADMIN_PASSWORD=$(genpw)|" \
-      -e "s|^DASHBOARD_PASSWORD=.*|DASHBOARD_PASSWORD=$(genpw)|" \
-      -e "s|^WAZUH_API_PASSWORD=.*|WAZUH_API_PASSWORD=$(genpw)|" \
-      -e "s|^ENROLLMENT_PASSWORD=.*|ENROLLMENT_PASSWORD=$(genpw)|" \
-      .env.example > .env
-  umask 022
+  (umask 077; cp .env.example .env)
 fi
 # Add settings introduced after .env was first created; generate missing passwords.
 while IFS= read -r line; do
@@ -50,7 +65,8 @@ while IFS= read -r line; do
   grep -q "^${k}=" .env || { log "Adding new setting $k to .env"; echo "$line" >> .env; }
 done < .env.example
 for k in $(grep -E '^[A-Z_]*PASSWORD=$' .env | cut -d= -f1); do
-  sed -i "s|^${k}=$|${k}=$(genpw)|" .env
+  log "Generating $k"
+  set_secret "$k" "$(genpw)"
 done
 chmod 600 .env
 set -a; . ./.env; set +a
@@ -62,30 +78,32 @@ FIRST_RUN=1
 docker volume inspect wazuh_wazuh-indexer-data >/dev/null 2>&1 && FIRST_RUN=0
 
 # --- 3. Render configs --------------------------------------------------------
-hash_pw() {
-  docker run --rm --entrypoint /bin/bash -e JAVA_HOME=/usr/share/wazuh-indexer/jdk \
+hash_pw() { # the password reaches hash.sh through an environment variable (-env), not argv
+  HASH_PW="$1" docker run --rm --entrypoint /bin/bash -e JAVA_HOME=/usr/share/wazuh-indexer/jdk -e HASH_PW \
     "wazuh/wazuh-indexer:${WAZUH_VERSION}" \
-    /usr/share/wazuh-indexer/plugins/opensearch-security/tools/hash.sh -p "$1" 2>/dev/null \
+    /usr/share/wazuh-indexer/plugins/opensearch-security/tools/hash.sh -env HASH_PW 2>/dev/null \
     | grep -E '^\$2[aby]\$' | tail -1
 }
+
+# Rendered files hold secrets (API password, password hashes). Containers must read them
+# (different uid), so they stay 644; the deployment folder itself is closed to other NAS users
+# (700, not 750: on DSM every user is in the "users" group). Docker bind mounts are unaffected.
+chmod 700 . config
 
 if [ "$FIRST_RUN" -eq 1 ] || [ ! -f config/wazuh_indexer/internal_users.yml ]; then
   log "Pulling images (first time takes a while, ~2 GB)"
   $DC pull -q
   log "Hashing indexer passwords"
-  ADMIN_HASH=$(hash_pw "$INDEXER_ADMIN_PASSWORD");  [ -n "$ADMIN_HASH" ] || die "Could not hash admin password"
-  KS_HASH=$(hash_pw "$DASHBOARD_PASSWORD");          [ -n "$KS_HASH" ]    || die "Could not hash kibanaserver password"
-  umask 077
-  sed -e "s|__ADMIN_HASH__|${ADMIN_HASH}|" -e "s|__KIBANASERVER_HASH__|${KS_HASH}|" \
-      templates/internal_users.yml.tmpl > config/wazuh_indexer/internal_users.yml
-  umask 022
+  ADMIN_HASH=$(hash_pw "$INDEXER_ADMIN_PASSWORD");        [ -n "$ADMIN_HASH" ]        || die "Could not hash admin password"
+  KIBANASERVER_HASH=$(hash_pw "$DASHBOARD_PASSWORD");     [ -n "$KIBANASERVER_HASH" ] || die "Could not hash kibanaserver password"
+  export ADMIN_HASH KIBANASERVER_HASH
+  (umask 077; render templates/internal_users.yml.tmpl config/wazuh_indexer/internal_users.yml ADMIN_HASH KIBANASERVER_HASH)
+  unset ADMIN_HASH KIBANASERVER_HASH
   chmod 644 config/wazuh_indexer/internal_users.yml   # indexer container user must read it
   [ "$FIRST_RUN" -eq 0 ] && warn "Indexer already initialised: password changes in .env are NOT applied to existing data (see INSTALL.md)."
 fi
 
-umask 077
-sed -e "s|__WAZUH_API_PASSWORD__|${WAZUH_API_PASSWORD}|" templates/wazuh.yml.tmpl > config/wazuh_dashboard/wazuh.yml
-umask 022
+(umask 077; render templates/wazuh.yml.tmpl config/wazuh_dashboard/wazuh.yml WAZUH_API_PASSWORD)
 chmod 644 config/wazuh_dashboard/wazuh.yml
 sed -e "s|__DASHBOARD_PORT__|${DASHBOARD_PORT}|" templates/opensearch_dashboards.yml.tmpl \
   > config/wazuh_dashboard/opensearch_dashboards.yml
@@ -96,6 +114,7 @@ awk -v f="$allowed_file" '/__SYSLOG_ALLOWED_IPS__/ { while ((getline l < f) > 0)
   templates/wazuh_manager.conf.tmpl \
   | sed "s|__ARCHIVE_ALL_EVENTS__|${ARCHIVE_ALL_EVENTS:-no}|" > config/wazuh_cluster/wazuh_manager.conf
 rm -f "$allowed_file"
+chmod 644 config/wazuh_cluster/wazuh_manager.conf   # never world-writable: it is the manager's ossec.conf
 
 # --- 4. Certificates ------------------------------------------------------------
 if [ ! -f config/wazuh_indexer_ssl_certs/root-ca.pem ]; then
@@ -123,8 +142,8 @@ done
 current=$(docker exec wazuh-manager cat /var/ossec/etc/authd.pass 2>/dev/null || true)
 if [ "$current" != "$ENROLLMENT_PASSWORD" ]; then
   log "Setting agent enrollment password"
-  docker exec -i -e P="$ENROLLMENT_PASSWORD" wazuh-manager sh -c \
-    'umask 027; printf "%s" "$P" > /var/ossec/etc/authd.pass; chown root:wazuh /var/ossec/etc/authd.pass'
+  printf '%s' "$ENROLLMENT_PASSWORD" | docker exec -i wazuh-manager sh -c \
+    'umask 027; cat > /var/ossec/etc/authd.pass; chown root:wazuh /var/ossec/etc/authd.pass'
   docker exec wazuh-manager /var/ossec/bin/wazuh-control restart >/dev/null
 fi
 
@@ -162,3 +181,4 @@ log "      Grafana: https://${SIEM_IP}:${GRAFANA_PORT}   (user: admin, GRAFANA_A
 case ",${COMPOSE_PROFILES:-}," in *,velociraptor,*)
 log "      Velociraptor: https://${SIEM_IP}:${VELOCIRAPTOR_GUI_PORT}   (user: admin, VELOCIRAPTOR_ADMIN_PASSWORD)" ;; esac
 log "Passwords are in $(pwd)/.env  — store them in your password manager."
+log "Copy, don't retype: e.g.  grep '^INDEXER_ADMIN_PASSWORD=' .env | cut -d= -f2-"

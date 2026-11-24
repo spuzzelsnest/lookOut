@@ -59,6 +59,8 @@ chmod 600 "$dir/server.config.yaml"
 
 # --- 3. admin user (idempotent: re-sets the password) ----------------------------------
 log "Setting Velociraptor admin user"
+# Known limitation: Velociraptor's "user add" only takes the password as an argument (or from a
+# terminal prompt), so it is briefly visible in `ps` on the NAS while this one command runs.
 vr --config /vr/server.config.yaml user add admin "${VELOCIRAPTOR_ADMIN_PASSWORD:?}" --role administrator >/dev/null
 
 # --- 4. client config -------------------------------------------------------------------
