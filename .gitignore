@@ -1,0 +1,24 @@
+# Secrets and site-specific settings: never commit
+.env
+**/.env
+!**/.env.example
+SITE.md
+
+# Keys, certificates, requests
+*.key
+*.csr
+*.crt
+*.pem
+*.srl
+*.p12
+
+# Rendered from templates / generated on the NAS
+nas/config/wazuh_indexer_ssl_certs/
+nas/config/dashboard_tls/
+nas/config/wazuh_indexer/internal_users.yml
+nas/config/wazuh_dashboard/wazuh.yml
+nas/config/wazuh_dashboard/opensearch_dashboards.yml
+nas/config/wazuh_cluster/wazuh_manager.conf
+nas/config/velociraptor/
+
+.DS_Store

@@ -1,0 +1,29 @@
+# Grafana -> Wazuh indexer, read-only user "grafana" (role grafana_ro, created by scripts/setup.sh).
+apiVersion: 1
+datasources:
+  - name: Wazuh alerts
+    uid: wazuh-alerts
+    type: grafana-opensearch-datasource
+    access: proxy
+    url: https://wazuh.indexer:9200
+    isDefault: true
+    editable: false
+    basicAuth: true
+    basicAuthUser: grafana
+    jsonData:
+      # Wazuh writes one index per day (UTC). A dated pattern lets Grafana query only the
+      # days in view, and the plugin's health check needs concrete index names anyway.
+      database: "[wazuh-alerts-4.x-]YYYY.MM.DD"
+      interval: "Daily"
+      timeField: "timestamp"
+      flavor: "opensearch"
+      version: "2.19.6"
+      maxConcurrentShardRequests: 5
+      logMessageField: "full_log"
+      logLevelField: "rule.level"
+      pplEnabled: true
+      tlsAuthWithCACert: true
+      serverName: wazuh.indexer
+    secureJsonData:
+      basicAuthPassword: $GRAFANA_INDEXER_PASSWORD
+      tlsCACert: $__file{/etc/grafana/tls/root-ca.pem}

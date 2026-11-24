@@ -1,0 +1,20 @@
+---
+# Wazuh indexer internal users. Rendered by scripts/setup.sh from .env.
+# Upstream demo users (kibanaro, logstash, readall, snapshotrestore) were removed:
+# their passwords are public.
+
+_meta:
+  type: "internalusers"
+  config_version: 2
+
+admin:
+  hash: "__ADMIN_HASH__"
+  reserved: true
+  backend_roles:
+  - "admin"
+  description: "Admin user"
+
+kibanaserver:
+  hash: "__KIBANASERVER_HASH__"
+  reserved: true
+  description: "Wazuh dashboard service user"

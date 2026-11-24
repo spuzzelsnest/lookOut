@@ -1,0 +1,166 @@
+<!--
+  UniFi (UCG Max) rules. ID range 100200-100299.
+  Levels: 3 = recorded, 5-7 = notable, 8-10 = investigate, 11+ = act now.
+-->
+<group name="unifi,syslog,">
+
+  <!-- Base: every UniFi CEF event -->
+  <rule id="100200" level="3">
+    <decoded_as>unifi-cef</decoded_as>
+    <description>UniFi: $(unifi.event_name) $(unifi.msg)</description>
+  </rule>
+
+  <rule id="100201" level="3">
+    <if_sid>100200</if_sid>
+    <field name="unifi.event_name" type="pcre2">(?i)^test syslog$</field>
+    <description>UniFi: test syslog message from $(unifi.device_name)</description>
+    <group>unifi_test,</group>
+  </rule>
+
+  <!-- ===== Intrusion prevention (Security / Intrusion Prevention, event 201) ===== -->
+  <rule id="100210" level="6">
+    <if_sid>100200</if_sid>
+    <field name="unifi.category" type="pcre2">(?i)^security$</field>
+    <description>UniFi security event: $(unifi.event_name)</description>
+    <group>unifi_security,</group>
+  </rule>
+
+  <rule id="100211" level="8">
+    <if_sid>100200, 100210</if_sid>
+    <field name="unifi.ips_signature" type="pcre2">.</field>
+    <field name="unifi.event_name" type="pcre2">(?i)blocked</field>
+    <description>UniFi IPS blocked: $(unifi.ips_signature) from $(srcip) to $(dstip):$(dstport)</description>
+    <mitre><id>T1190</id></mitre>
+    <group>unifi_ips,ids,attack,</group>
+  </rule>
+
+  <!-- Detected but NOT blocked: the traffic got through -->
+  <rule id="100212" level="12">
+    <if_sid>100200, 100210</if_sid>
+    <field name="unifi.ips_signature" type="pcre2">.</field>
+    <field name="unifi.event_name" type="pcre2">(?i)^(?!.*blocked).*detected</field>
+    <description>UniFi IPS detected (NOT blocked): $(unifi.ips_signature) from $(srcip) to $(dstip):$(dstport)</description>
+    <mitre><id>T1190</id></mitre>
+    <group>unifi_ips,ids,attack,</group>
+  </rule>
+
+  <!-- A LAN source tripping IPS suggests an infected or misbehaving device -->
+  <rule id="100215" level="12">
+    <if_sid>100211, 100212</if_sid>
+    <srcip>10.0.0.0/8</srcip>
+    <srcip>172.16.0.0/12</srcip>
+    <srcip>192.168.0.0/16</srcip>
+    <description>UniFi IPS: INTERNAL host $(srcip) triggered $(unifi.ips_signature)</description>
+    <mitre><id>T1071</id></mitre>
+    <group>unifi_ips,ids,attack,internal_host,</group>
+  </rule>
+
+  <rule id="100213" level="11">
+    <if_sid>100211</if_sid>
+    <field name="unifi.risk" type="pcre2">(?i)^(high|critical)$</field>
+    <description>UniFi IPS blocked HIGH risk threat: $(unifi.ips_signature) from $(srcip)</description>
+    <group>unifi_ips,ids,attack,</group>
+  </rule>
+
+  <rule id="100214" level="10" frequency="10" timeframe="300">
+    <if_matched_sid>100211</if_matched_sid>
+    <same_field>srcip</same_field>
+    <description>UniFi IPS: repeated attacks (10+ in 5 min) from $(srcip)</description>
+    <group>unifi_ips,ids,attack,</group>
+  </rule>
+
+  <!-- ===== Honeypot ===== -->
+  <rule id="100220" level="12">
+    <if_sid>100200, 100210</if_sid>
+    <field name="unifi.subcategory" type="pcre2">(?i)honeypot</field>
+    <description>UniFi honeypot touched by $(srcip): possible scanning / compromised host</description>
+    <mitre><id>T1046</id></mitre>
+    <group>unifi_honeypot,attack,</group>
+  </rule>
+  <rule id="100221" level="12">
+    <if_sid>100200</if_sid>
+    <field name="unifi.event_name" type="pcre2">(?i)honeypot</field>
+    <description>UniFi honeypot touched by $(srcip): possible scanning / compromised host</description>
+    <mitre><id>T1046</id></mitre>
+    <group>unifi_honeypot,attack,</group>
+  </rule>
+
+  <!-- ===== Firewall ===== -->
+  <rule id="100230" level="4">
+    <if_sid>100200, 100210</if_sid>
+    <field name="unifi.subcategory" type="pcre2">(?i)firewall</field>
+    <description>UniFi firewall: $(unifi.event_name) $(srcip) -> $(dstip):$(dstport)</description>
+    <group>unifi_firewall,firewall_drop,</group>
+  </rule>
+
+  <rule id="100231" level="10" frequency="30" timeframe="60">
+    <if_matched_sid>100230</if_matched_sid>
+    <same_field>srcip</same_field>
+    <different_field>dstport</different_field>
+    <description>UniFi firewall: possible port scan from $(srcip) (30+ blocked ports in 60s)</description>
+    <mitre><id>T1046</id></mitre>
+    <group>unifi_firewall,recon,</group>
+  </rule>
+
+  <!-- ===== Admin access ===== -->
+  <!-- Seen live (UniFi OS 6.0.17): 1000|Admin Accessed UniFi OS|1|...msg=<name> accessed the
+       UniFi OS using unifi.ui.com. Source IP: x.x.x.x -->
+  <rule id="100240" level="5">
+    <if_sid>100200</if_sid>
+    <field name="unifi.event_name" type="pcre2">(?i)admin</field>
+    <description>UniFi admin access: $(unifi.msg)</description>
+    <group>unifi_admin,authentication_success,</group>
+  </rule>
+  <!-- Older/malformed UniFi OS shape: |admins|1|msg=... -->
+  <rule id="100245" level="5">
+    <if_sid>100200</if_sid>
+    <field name="unifi.event_id" type="pcre2">(?i)^admins?$</field>
+    <description>UniFi admin access: $(unifi.msg)</description>
+    <group>unifi_admin,authentication_success,</group>
+  </rule>
+  <rule id="100241" level="5">
+    <if_sid>100200</if_sid>
+    <field name="unifi.category" type="pcre2">(?i)admin</field>
+    <description>UniFi admin activity: $(unifi.event_name) $(unifi.msg)</description>
+    <group>unifi_admin,</group>
+  </rule>
+  <rule id="100242" level="9">
+    <!-- 2501 = stock "syslog: User authentication failure", which grabs "Login failed" first -->
+    <if_sid>100240, 100241, 100245, 2501</if_sid>
+    <decoded_as>unifi-cef</decoded_as>
+    <field name="unifi.msg" type="pcre2">(?i)(fail|invalid|denied|incorrect|locked)</field>
+    <description>UniFi admin login FAILED: $(unifi.msg)</description>
+    <mitre><id>T1110</id></mitre>
+    <group>unifi_admin,authentication_failed,</group>
+  </rule>
+  <rule id="100243" level="11" frequency="5" timeframe="300">
+    <if_matched_sid>100242</if_matched_sid>
+    <description>UniFi: 5+ failed admin logins in 5 minutes (brute force?)</description>
+    <mitre><id>T1110</id></mitre>
+    <group>unifi_admin,authentication_failures,</group>
+  </rule>
+  <!-- Remote access to the console from outside the LAN -->
+  <rule id="100244" level="7">
+    <if_sid>100240, 100245</if_sid>
+    <field name="unifi.msg" type="pcre2">(?i)unifi\.ui\.com|remote</field>
+    <description>UniFi console accessed remotely: $(unifi.msg)</description>
+    <group>unifi_admin,</group>
+  </rule>
+
+  <!-- ===== UniFi devices (APs/switches) going offline ===== -->
+  <rule id="100250" level="7">
+    <if_sid>100200</if_sid>
+    <field name="unifi.event_name" type="pcre2">(?i)(device|gateway|switch|access point|AP).*(offline|disconnected|lost contact|restarted)</field>
+    <description>UniFi device problem: $(unifi.event_name) $(unifi.device_name)</description>
+    <group>unifi_device,</group>
+  </rule>
+
+  <!-- ===== Wi-Fi clients (kept at level 3: recorded for inventory/NetBox checks) ===== -->
+  <rule id="100260" level="3">
+    <if_sid>100200</if_sid>
+    <field name="unifi.event_name" type="pcre2">(?i)client (connected|disconnected|roamed)</field>
+    <description>UniFi client: $(unifi.event_name) $(unifi.client_alias) $(unifi.client_mac)</description>
+    <group>unifi_client,</group>
+  </rule>
+
+</group>

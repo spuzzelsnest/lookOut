@@ -1,0 +1,156 @@
+<!--
+  UniFi CEF syslog decoders (UCG Max / UDM / UniFi Network "SIEM Server" export).
+
+  CEF:0|Ubiquiti|<product>|<version>|<event id>|<event name>|<severity>|key=value ...
+
+  - UniFi Network events are well-formed CEF.
+  - Some "UniFi OS" events (e.g. admin access) omit one header field:
+      CEF:0|Ubiquiti|UniFi OS|4.3.6|admins|1|msg=...
+    The second header decoder handles that shape.
+  - Extension values may contain spaces; a value ends where the next " key=" starts.
+
+  Decoders with the same name are siblings: each one extracts its fields if present.
+-->
+
+<!-- Wazuh's syslog pre-decoder takes "CEF" as the program name and hands the decoders
+     "0|Ubiquiti|...". A decoder must name that program_name to be tried at all. -->
+<decoder name="unifi-cef">
+  <program_name>CEF</program_name>
+  <prematch type="pcre2">^\d+\|Ubiquiti\|</prematch>
+</decoder>
+
+<!-- Header, well-formed -->
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">^\d+\|Ubiquiti\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|(\d+|Unknown|Low|Medium|High|Very-High)\|</regex>
+  <order>unifi.product, unifi.version, unifi.event_id, unifi.event_name, unifi.severity</order>
+</decoder>
+
+<!-- Header, UniFi OS shape with a missing field -->
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">^\d+\|Ubiquiti\|([^|]*)\|([^|]*)\|([^|]*)\|[^|]*\|(?=[A-Za-z]\w*=)</regex>
+  <order>unifi.product, unifi.version, unifi.event_id</order>
+</decoder>
+
+<!-- Standard CEF extension keys -> Wazuh's standard field names -->
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]src=(\S+)</regex>
+  <order>srcip</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]spt=(\d+)</regex>
+  <order>srcport</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]dst=(\S+)</regex>
+  <order>dstip</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]dpt=(\d+)</regex>
+  <order>dstport</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]proto=(\S+)</regex>
+  <order>protocol</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]act=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.action</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]msg=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.msg</order>
+</decoder>
+
+<!-- UniFi OS admin events carry the client IP only inside msg: "... Source IP: 1.2.3.4" -->
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">Source IP: ([0-9A-Fa-f.:]+)</regex>
+  <order>srcip</order>
+</decoder>
+
+<!-- UNIFI* extension keys -->
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIcategory=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.category</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIsubCategory=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.subcategory</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIhost=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.host</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIdeviceName=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.device_name</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIdeviceModel=(\S+)</regex>
+  <order>unifi.device_model</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIdeviceIp=(\S+)</regex>
+  <order>unifi.device_ip</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIdeviceMac=(\S+)</regex>
+  <order>unifi.device_mac</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIrisk=(\S+)</regex>
+  <order>unifi.risk</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIipsSignature=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.ips_signature</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIipsSignatureId=(\d+)</regex>
+  <order>unifi.ips_signature_id</order>
+</decoder>
+<!-- Client / Wi-Fi keys (not yet seen on this network; harmless if absent) -->
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIclientAlias=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.client_alias</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIclientHostname=(\S+)</regex>
+  <order>unifi.client_hostname</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIclientIp=(\S+)</regex>
+  <order>unifi.client_ip</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIclientMac=(\S+)</regex>
+  <order>unifi.client_mac</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIwifiName=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.wifi_name</order>
+</decoder>
