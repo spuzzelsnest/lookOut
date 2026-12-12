@@ -1,0 +1,19 @@
+<!--
+  macOS exceptions. ID range 100300-100399.
+-->
+<group name="macos,rootcheck,">
+
+  <!--
+    False positive: macOS reserves TCP 55555 for its own remote management. Binding it
+    fails with "address already in use" although nothing uses it, so rootcheck reports a
+    hidden port. Source: Apple xnu, bsd/net/restricted_in_port.c.
+    Only this exact port and protocol; every other hidden port still raises rule 510.
+    Rules cannot test the agent's OS, so this also applies to non-Mac agents.
+  -->
+  <rule id="100300" level="0">
+    <if_sid>510</if_sid>
+    <match type="pcre2">^Port '55555'\(tcp\) hidden\.</match>
+    <description>Ignored: TCP 55555 is reserved by macOS itself.</description>
+  </rule>
+
+</group>

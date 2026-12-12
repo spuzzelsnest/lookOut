@@ -69,6 +69,7 @@ services:
       - ./config/wazuh_cluster/wazuh_manager.conf:/wazuh-config-mount/etc/ossec.conf
       - ./config/wazuh_cluster/decoders/unifi_decoders.xml:/var/ossec/etc/decoders/unifi_decoders.xml:ro
       - ./config/wazuh_cluster/rules/unifi_rules.xml:/var/ossec/etc/rules/unifi_rules.xml:ro
+      - ./config/wazuh_cluster/rules/macos_rules.xml:/var/ossec/etc/rules/macos_rules.xml:ro
     depends_on:
       wazuh.indexer:
         condition: service_healthy
