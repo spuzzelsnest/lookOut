@@ -22,3 +22,6 @@ nas/config/wazuh_cluster/wazuh_manager.conf
 nas/config/velociraptor/
 
 .DS_Store
+
+# Claude Code local settings
+.claude/
