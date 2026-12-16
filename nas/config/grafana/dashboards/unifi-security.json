@@ -7,7 +7,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": false,
   "refresh": "1m",
   "time": {
@@ -37,7 +37,7 @@
             "uid": "wazuh-alerts"
           },
           "queryType": "lucene",
-          "query": "rule.groups:unifi_ips AND data.unifi.event_name:*Blocked*",
+          "query": "rule.id:(100211 OR 100213 OR 100214)",
           "timeField": "timestamp",
           "metrics": [
             {
@@ -90,7 +90,7 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "IPS NOT blocked",
+      "title": "IPS alerts level 10+ (not P2P)",
       "datasource": {
         "type": "grafana-opensearch-datasource",
         "uid": "wazuh-alerts"
@@ -109,7 +109,7 @@
             "uid": "wazuh-alerts"
           },
           "queryType": "lucene",
-          "query": "rule.id:100212",
+          "query": "rule.groups:unifi_ips AND rule.level:>=10 AND NOT rule.id:100216",
           "timeField": "timestamp",
           "metrics": [
             {
@@ -166,7 +166,7 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "Internal hosts flagged",
+      "title": "Internal devices flagged",
       "datasource": {
         "type": "grafana-opensearch-datasource",
         "uid": "wazuh-alerts"
@@ -185,7 +185,7 @@
             "uid": "wazuh-alerts"
           },
           "queryType": "lucene",
-          "query": "rule.id:(100215 OR 100220 OR 100221)",
+          "query": "rule.id:(100215 OR 100217 OR 100218 OR 100220 OR 100221)",
           "timeField": "timestamp",
           "metrics": [
             {
@@ -500,16 +500,16 @@
               "settings": {
                 "filters": [
                   {
-                    "query": "rule.id:100211",
-                    "label": "blocked"
+                    "query": "rule.id:100216",
+                    "label": "P2P (expected, level 3)"
                   },
                   {
-                    "query": "rule.id:(100212)",
-                    "label": "NOT blocked"
+                    "query": "rule.id:(100218 OR 100219)",
+                    "label": "known-bad IPs"
                   },
                   {
-                    "query": "rule.id:(100213 OR 100215)",
-                    "label": "high risk / internal"
+                    "query": "rule.groups:unifi_ips AND rule.level:>=8 AND NOT rule.id:(100216 OR 100218 OR 100219)",
+                    "label": "attacks / internal devices"
                   }
                 ]
               }
@@ -576,7 +576,7 @@
             "uid": "wazuh-alerts"
           },
           "queryType": "lucene",
-          "query": "rule.groups:unifi_ips",
+          "query": "rule.groups:unifi_ips AND NOT rule.id:100216",
           "timeField": "timestamp",
           "metrics": [
             {
@@ -627,7 +627,7 @@
     {
       "id": 9,
       "type": "table",
-      "title": "Top signatures",
+      "title": "Top signatures (not P2P)",
       "datasource": {
         "type": "grafana-opensearch-datasource",
         "uid": "wazuh-alerts"
@@ -646,7 +646,7 @@
             "uid": "wazuh-alerts"
           },
           "queryType": "lucene",
-          "query": "rule.groups:unifi_ips",
+          "query": "rule.groups:unifi_ips AND NOT rule.id:100216",
           "timeField": "timestamp",
           "metrics": [
             {
@@ -716,7 +716,7 @@
             "uid": "wazuh-alerts"
           },
           "queryType": "lucene",
-          "query": "rule.groups:unifi_ips",
+          "query": "rule.groups:unifi_ips AND NOT rule.id:100216",
           "timeField": "timestamp",
           "metrics": [
             {
@@ -786,7 +786,7 @@
             "uid": "wazuh-alerts"
           },
           "queryType": "lucene",
-          "query": "rule.groups:unifi_ips OR rule.groups:unifi_firewall",
+          "query": "(rule.groups:unifi_ips AND NOT rule.id:100216) OR rule.groups:unifi_firewall",
           "timeField": "timestamp",
           "metrics": [
             {
@@ -907,7 +907,7 @@
     {
       "id": 13,
       "type": "table",
-      "title": "Internal hosts flagged",
+      "title": "Internal devices flagged",
       "datasource": {
         "type": "grafana-opensearch-datasource",
         "uid": "wazuh-alerts"
@@ -926,7 +926,7 @@
             "uid": "wazuh-alerts"
           },
           "queryType": "lucene",
-          "query": "rule.id:(100215 OR 100220 OR 100221)",
+          "query": "rule.id:(100215 OR 100217 OR 100218 OR 100220 OR 100221)",
           "timeField": "timestamp",
           "metrics": [
             {
@@ -938,7 +938,7 @@
             {
               "id": "3",
               "type": "terms",
-              "field": "data.srcip",
+              "field": "data.unifi.src_client_hostname",
               "settings": {
                 "size": "10",
                 "order": "desc",
@@ -968,7 +968,7 @@
           "id": "organize",
           "options": {
             "renameByName": {
-              "data.srcip": "Internal IP"
+              "data.unifi.src_client_hostname": "Device"
             }
           }
         }

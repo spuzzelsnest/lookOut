@@ -34,8 +34,10 @@
     <group>unifi_ips,ids,attack,</group>
   </rule>
 
-  <!-- Detected but NOT blocked: the traffic got through -->
-  <rule id="100212" level="12">
+  <!-- Detected but NOT blocked (UniFi "Notify" mode reports everything as act=allowed).
+       Wazuh tries child rules from the highest level down, so the general ones
+       exclude the cases handled by the specific ones. -->
+  <rule id="100212" level="10">
     <if_sid>100200, 100210</if_sid>
     <field name="unifi.ips_signature" type="pcre2">.</field>
     <field name="unifi.event_name" type="pcre2">(?i)^(?!.*blocked).*detected</field>
@@ -44,15 +46,61 @@
     <group>unifi_ips,ids,attack,</group>
   </rule>
 
-  <!-- A LAN source tripping IPS suggests an infected or misbehaving device -->
+  <!-- Peer-to-peer (BitTorrent etc.): expected, because a torrent client runs on the LAN.
+       Recorded at level 3; rule 100222 still fires if the volume jumps. -->
+  <rule id="100216" level="3">
+    <if_sid>100211, 100212</if_sid>
+    <field name="unifi.ips_signature" type="pcre2">^(ET|GPL) P2P </field>
+    <description>UniFi IPS: P2P traffic from $(unifi.src_client_hostname) $(srcip) ($(unifi.ips_signature))</description>
+    <group>unifi_ips,unifi_p2p,</group>
+  </rule>
+
+  <!-- Reputation lists (known-bad IPs) -->
+  <rule id="100219" level="6">
+    <if_sid>100211, 100212</if_sid>
+    <field name="unifi.ips_signature" type="pcre2">(?i)(poor reputation|block ?listed|dshield|cins |spamhaus|compromised|tor (exit|relay|known))</field>
+    <field name="unifi.direction" type="pcre2">(?i)^incoming$</field>
+    <description>UniFi IPS: known-bad IP $(srcip) reached $(dstip):$(dstport)</description>
+    <group>unifi_ips,ids,reputation,</group>
+  </rule>
+  <rule id="100218" level="10">
+    <if_sid>100211, 100212</if_sid>
+    <field name="unifi.ips_signature" type="pcre2">(?i)(poor reputation|block ?listed|dshield|cins |spamhaus|compromised|tor (exit|relay|known))</field>
+    <field name="unifi.direction" type="pcre2">(?i)^outgoing$</field>
+    <description>UniFi IPS: $(unifi.src_client_hostname) $(srcip) contacted a known-bad IP ($(unifi.ips_signature))</description>
+    <mitre><id>T1071</id></mitre>
+    <group>unifi_ips,ids,reputation,internal_host,</group>
+  </rule>
+
+  <!-- Anything else going OUT from the LAN: possibly an infected device -->
+  <rule id="100217" level="12">
+    <if_sid>100212</if_sid>
+    <field name="unifi.direction" type="pcre2">(?i)^outgoing$</field>
+    <!-- Wazuh tries higher-level rules first, so exclude what 100216/100218 handle -->
+    <field name="unifi.ips_signature" type="pcre2">^(?!(?:ET|GPL) P2P )(?!.*(?i:poor reputation|block ?listed|dshield|cins |spamhaus|compromised|tor (?:exit|relay|known)))</field>
+    <description>UniFi IPS: INTERNAL device $(unifi.src_client_hostname) $(srcip) triggered $(unifi.ips_signature) (NOT blocked)</description>
+    <mitre><id>T1071</id></mitre>
+    <group>unifi_ips,ids,attack,internal_host,</group>
+  </rule>
+
+  <!-- A LAN source IP tripping IPS (older UniFi versions send src=) -->
   <rule id="100215" level="12">
     <if_sid>100211, 100212</if_sid>
     <srcip>10.0.0.0/8</srcip>
     <srcip>172.16.0.0/12</srcip>
     <srcip>192.168.0.0/16</srcip>
+    <!-- Wazuh tries higher-level rules first, so exclude what 100216/100218 handle -->
+    <field name="unifi.ips_signature" type="pcre2">^(?!(?:ET|GPL) P2P )(?!.*(?i:poor reputation|block ?listed|dshield|cins |spamhaus|compromised|tor (?:exit|relay|known)))</field>
     <description>UniFi IPS: INTERNAL host $(srcip) triggered $(unifi.ips_signature)</description>
     <mitre><id>T1071</id></mitre>
     <group>unifi_ips,ids,attack,internal_host,</group>
+  </rule>
+
+  <!-- P2P volume far above normal (observed: at most ~30 per 10 minutes) -->
+  <rule id="100222" level="7" frequency="150" timeframe="600" ignore="3600">
+    <if_matched_sid>100216</if_matched_sid>
+    <description>UniFi IPS: unusually high P2P volume (150+ detections in 10 min)</description>
+    <group>unifi_ips,unifi_p2p,</group>
   </rule>
 
   <rule id="100213" level="11">

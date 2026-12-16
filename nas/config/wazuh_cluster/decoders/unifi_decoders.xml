@@ -128,6 +128,99 @@
   <regex type="pcre2">[|\s]UNIFIipsSignatureId=(\d+)</regex>
   <order>unifi.ips_signature_id</order>
 </decoder>
+<!-- UniFi Network 11.x flow keys. For devices on your own LAN UniFi usually sends the
+     client's name and MAC instead of its IP (src= / dst= are then missing). -->
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIdirection=(\S+)</regex>
+  <order>unifi.direction</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIpolicyName=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.policy_name</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIpolicyType=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.policy_type</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]app=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.app</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIsrcClientHostname=(\S+)</regex>
+  <order>unifi.src_client_hostname</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIsrcClientAlias=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.src_client_alias</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIsrcClientMac=(\S+)</regex>
+  <order>unifi.src_client_mac</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIsrcClientModel=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.src_client_model</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIdstClientHostname=(\S+)</regex>
+  <order>unifi.dst_client_hostname</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIdstClientAlias=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.dst_client_alias</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIdstClientMac=(\S+)</regex>
+  <order>unifi.dst_client_mac</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIsrcZone=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.src_zone</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIdstZone=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.dst_zone</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]deviceInboundInterface=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.in_interface</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]deviceOutboundInterface=(.+?)(?=\s[A-Za-z]\w*=|$)</regex>
+  <order>unifi.out_interface</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIdstDomain=(\S+)</regex>
+  <order>unifi.dst_domain</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIsrcRegion=(\S+)</regex>
+  <order>unifi.src_region</order>
+</decoder>
+<decoder name="unifi-cef-fields">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">[|\s]UNIFIdstRegion=(\S+)</regex>
+  <order>unifi.dst_region</order>
+</decoder>
+
 <!-- Client / Wi-Fi keys (not yet seen on this network; harmless if absent) -->
 <decoder name="unifi-cef-fields">
   <parent>unifi-cef</parent>

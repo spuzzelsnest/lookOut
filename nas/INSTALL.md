@@ -86,6 +86,8 @@ UniFi Network → **Settings → CyberSecure → Traffic Logging → Activity Lo
 Policy, Admin Activity (+ Clients/Devices if wanted). The UCG sends from its address on the
 SIEM's LAN (`<GATEWAY_IP>`); put that in `SYSLOG_ALLOWED_IPS`, add others there and re-run setup.
 
+How the decoder and every rule work, and how to change them safely: [UNIFI-RULES.md](UNIFI-RULES.md).
+
 Decoders: `config/wazuh_cluster/decoders/unifi_decoders.xml` · Rules (IDs 100200–100299):
 `config/wazuh_cluster/rules/unifi_rules.xml`
 
